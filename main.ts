@@ -36,13 +36,23 @@ if (isPng) {
   height = bytes.readUInt32BE(20);
 } else {
   // JPEG: walk segments to the first SOF marker for dimensions.
+  // Markers SOI (0xD8), EOI (0xD9), TEM (0x01) and RSTn (0xD0-0xD7) carry
+  // no length field, so they advance by 2 bytes only; every other marker
+  // is followed by a 2-byte length (including its own 2 bytes).
   let offset = 2;
   width = 0;
   height = 0;
   while (offset + 9 < bytes.length) {
     if (bytes[offset] !== 0xff) break;
     const marker = bytes[offset + 1];
+    if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      offset += 2;
+      continue;
+    }
     const length = bytes.readUInt16BE(offset + 2);
+    if (length < 2) {
+      throw new Error("invalid JPEG segment length");
+    }
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
       height = bytes.readUInt16BE(offset + 5);
       width = bytes.readUInt16BE(offset + 7);
